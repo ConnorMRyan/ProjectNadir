@@ -114,7 +114,10 @@ def grad_discus_nd(x):
 def michalewicz_nd(x, m=10):
     d = len(x)
     i = np.arange(1, d + 1)
-    return -np.sum(np.sin(x) * (np.sin(i * x**2 / np.pi))**(2 * m))
+    # The high power underflows harmlessly to 0 near the domain edges; the benchmark runner
+    # scores results with np.errstate(all='raise'), which would turn that into a failure.
+    with np.errstate(under='ignore'):
+        return -np.sum(np.sin(x) * (np.sin(i * x**2 / np.pi))**(2 * m))
 
 def grad_michalewicz_nd(x, m=10):
     d = len(x)

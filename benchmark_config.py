@@ -97,16 +97,29 @@ base_optimizer_params = {
 }
 
 # === Function Configurations ===
+# The known minimum of each function is given by exactly one of:
+#   "min_val":        the same value in every dimension
+#   "min_val_coeff":  a per-coordinate value, multiplied by the dimension
+#   "min_val_by_dim": a separate value for each supported dimension
+# "dims" limits a function to the dimensions it is defined for (default: DEFAULT_DIMENSIONS).
+#
+# Schwefel and Michalewicz go below their known minimum outside their domain, so they are
+# clipped to it. Every other minimum holds over all real inputs.
+DEFAULT_DIMENSIONS = [2, 5, 10, 20]
+SCHWEFEL_DOMAIN = (-500, 500)
+MICHALEWICZ_DOMAIN = (0, np.pi)
+
 function_properties = {
     "Sphere": {"func": sphere_nd, "grad": grad_sphere_nd, "start_range": [-5.12, 5.12], "min_pos": 0.0, "min_val": 0.0},
     "Rastrigin": {"func": rastrigin_nd, "grad": grad_rastrigin_nd, "start_range": [-5.12, 5.12], "min_pos": 0.0, "min_val": 0.0},
     "Rosenbrock": {"func": rosenbrock_nd, "grad": grad_rosenbrock_nd, "start_range": [-2.0, 2.0], "min_pos": 1.0, "min_val": 0.0},
     "Ackley": {"func": safe_function_wrapper(ackley_nd), "grad": safe_gradient_wrapper(grad_ackley_nd), "start_range": [-32.768, 32.768], "min_pos": 0.0, "min_val": 0.0},
     "Griewank": {"func": safe_function_wrapper(griewank_nd), "grad": safe_gradient_wrapper(grad_griewank_nd), "start_range": [-600, 600], "min_pos": 0.0, "min_val": 0.0},
-    "Schwefel": {"func": safe_function_wrapper(schwefel_nd), "grad": safe_gradient_wrapper(grad_schwefel_nd), "start_range": [-500, 500], "min_pos": 420.9687, "min_val": 0.0},
-    "Michalewicz": {"func": michalewicz_nd, "grad": grad_michalewicz_nd, "start_range": [0, np.pi], "min_pos": None, "min_val": -1.801},
+    "Schwefel": {"func": safe_function_wrapper(schwefel_nd, clip_range=SCHWEFEL_DOMAIN), "grad": safe_gradient_wrapper(grad_schwefel_nd, clip_range=SCHWEFEL_DOMAIN), "start_range": [-500, 500], "min_pos": 420.9687, "min_val": 0.0},
+    "Michalewicz": {"func": safe_function_wrapper(michalewicz_nd, clip_range=MICHALEWICZ_DOMAIN), "grad": safe_gradient_wrapper(grad_michalewicz_nd, clip_range=MICHALEWICZ_DOMAIN), "start_range": [0, np.pi], "min_pos": None,
+                    "min_val_by_dim": {2: -1.8013034101, 5: -4.6876581791, 10: -9.6601517156, 20: -19.6370135993}},
     "DropWave": {"func": safe_function_wrapper(drop_wave_nd), "grad": safe_gradient_wrapper(grad_drop_wave_nd), "start_range": [-5.12, 5.12], "min_pos": 0.0, "min_val": -1.0},
-    "LunacekBiRastrigin": {"func": safe_function_wrapper(lunacek_bi_rastrigin_nd), "grad": None, "start_range": [-5.12, 5.12], "min_pos": None, "min_val": None},
+    "LunacekBiRastrigin": {"func": safe_function_wrapper(lunacek_bi_rastrigin_nd), "grad": None, "start_range": [-5.12, 5.12], "min_pos": 2.0025203666, "min_val_coeff": 0.2487398429},
     "ShiftedSphere": {"func": safe_function_wrapper(shifted_sphere_nd), "grad": safe_gradient_wrapper(grad_shifted_sphere_nd), "start_range": [0.0, 6.0], "min_pos": 3.0, "min_val": 0.0},
     "ShiftedRastrigin": {"func": safe_function_wrapper(shifted_rastrigin_nd), "grad": safe_gradient_wrapper(grad_shifted_rastrigin_nd), "start_range": [0.0, 6.0], "min_pos": 3.0, "min_val": 0.0},
     "HybridSphereRastrigin": {"func": hybrid_sphere_rastrigin_nd, "grad": grad_hybrid_sphere_rastrigin_nd, "start_range": [-5.12, 5.12], "min_pos": 0.0, "min_val": 0.0},
@@ -116,20 +129,25 @@ function_properties = {
     "StyblinskiTang": {"func": styblinski_tang_nd, "grad": grad_styblinski_tang_nd, "start_range": [-5, 5], "min_pos": -2.903534, "min_val_coeff": -39.166166},
     "Step": {"func": step_nd, "grad": None, "start_range": [-5.12, 5.12], "min_pos": 0.0, "min_val": 0.0},
     "QuarticNoise": {"func": quartic_with_noise_nd, "grad": grad_quartic_with_noise_nd, "start_range": [-1.28, 1.28], "min_pos": 0.0, "min_val": 0.0},
-    "Branin2D": {"func": branin_2d, "grad": grad_branin_2d, "start_range": [-5, 10], "min_pos": None, "min_val": 0.397887}
+    "Branin2D": {"func": branin_2d, "grad": grad_branin_2d, "start_range": [-5, 10], "min_pos": None, "min_val": 0.397887, "dims": [2]}
 }
+
+def get_true_min_val(props, dim):
+    """Known minimum of a function in the given dimension. Raises KeyError if none is configured."""
+    if "min_val_by_dim" in props:
+        return props["min_val_by_dim"][dim]
+    if "min_val_coeff" in props:
+        return props["min_val_coeff"] * dim
+    return props["min_val"]
 
 def get_benchmark_configs():
     benchmark_configs = {}
-    dimensions_to_test = [2, 5, 10, 20]
 
     for func_name, props in function_properties.items():
-        for dim in dimensions_to_test:
+        for dim in props.get("dims", DEFAULT_DIMENSIONS):
             key = f"{func_name}_{dim}D"
             obj_func, grad_func = props["func"], props["grad"]
-            min_val = props.get("min_val_coeff", props.get("min_val", 0.0))
-            if min_val is None: min_val = 0.0
-            if "min_val_coeff" in props: min_val *= dim
+            min_val = get_true_min_val(props, dim)
 
             min_pos = props.get("min_pos")
             true_min_pos = np.full(dim, min_pos) if min_pos is not None else None
