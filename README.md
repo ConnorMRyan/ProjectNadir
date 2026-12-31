@@ -24,13 +24,16 @@ It emphasizes safety, reliability, and extensibility in a research or developmen
 
 ```
 ProjectNadir/
+├── Main.py                    # Main entry point with CLI interface
 ├── benchmark_functions.py     # Objective functions and gradients
-├── config.py                  # Benchmark configurations
-├── run_benchmark.py           # Benchmark entry point
+├── benchmark_config.py        # Benchmark configurations
+├── run_benchmark.py           # Benchmark execution logic
 ├── optimizers.py              # Optimizer implementations
 ├── safe_wrappers.py           # Safe guards for numerical stability
-├── logs/                      # Generated log files
-└── results/                   # Output from benchmark runs
+├── reporting.py               # Console output formatting
+├── Failcheck.py               # Utility to analyze benchmark failures
+├── benchmark_results/         # Output from benchmark runs
+└── requirements.txt           # Project dependencies
 ```
 
 ---
@@ -66,15 +69,19 @@ pip install -r requirements.txt
 
 ## ✅ Running the Benchmark
 
+Use the Main.py script as the entry point for all functionality:
+
 ```bash
-python run_benchmark.py
+python Main.py benchmark
 ```
 
 Or use filters to test specific cases:
 
 ```bash
-python run_benchmark.py --optimizer Adam --function Rastrigin --dimensions 10
+python Main.py benchmark --optimizer Adam --function Rastrigin
+python Main.py benchmark --num-starts 5 --num-workers 4
 ```
+
 
 ---
 

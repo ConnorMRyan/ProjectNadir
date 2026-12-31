@@ -3,7 +3,9 @@ import os
 import glob
 
 # --- Step 1: Find the most recent CSV file ---
-result_files = glob.glob("benchmark_results/benchmark_results_*.csv")
+#result_files = glob.glob("benchmark_results/benchmark_results_*.csv")
+result_files = glob.glob("benchmark_results/golden_benchmark_results.csv")
+
 if not result_files:
     raise FileNotFoundError("No benchmark result files found in 'benchmark_results/'.")
 
@@ -28,3 +30,7 @@ print(top_errors)
 print(f"\nTotal failures: {len(failures_df)}")
 print("\nSample failing rows:")
 print(failures_df.head(10))
+
+print("\nFailures by optimizer:")
+optimizer_fail_counts = failures_df["optimizer"].value_counts()
+print(optimizer_fail_counts)
