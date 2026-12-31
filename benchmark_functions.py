@@ -41,12 +41,10 @@ def grad_griewank_nd(x):
     cos_terms = np.cos(x / sqrt_i)
     sin_terms = np.sin(x / sqrt_i)
     grad = x / 2000.0
-    prod_cos = np.prod(cos_terms)
     for j in range(len(x)):
-        if np.abs(cos_terms[j]) < 1e-10:
-            continue
-        dprod = -prod_cos * (sin_terms[j] / cos_terms[j]) / sqrt_i[j]
-        grad[j] += dprod
+        # Product over the other cosines, so a zero cosine never needs dividing out
+        prod_others = np.prod(np.delete(cos_terms, j))
+        grad[j] += prod_others * sin_terms[j] / sqrt_i[j]
     return grad
 
 def schwefel_nd(x):
@@ -147,7 +145,7 @@ def grad_drop_wave_nd(x):
     denominator = 0.5 * sum_sq + 2
 
     # Derivative of numerator
-    d_num = 12 * np.sin(12 * sqrt_sum_sq) * (x / sqrt_sum_sq)
+    d_num = -12 * np.sin(12 * sqrt_sum_sq) * (x / sqrt_sum_sq)
     # Derivative of denominator
     d_den = x
 
@@ -223,7 +221,7 @@ def grad_branin_2d(x):
     b = 5.1 / (4*np.pi**2)
     c = 5 / np.pi
     t = 1 / (8*np.pi)
-    dx1 = -2*a*(x2 - b*x1**2 + c*x1 - 6)*(2*b*x1 - c) + 10*(1 - t)*np.sin(x1)
+    dx1 = -2*a*(x2 - b*x1**2 + c*x1 - 6)*(2*b*x1 - c) - 10*(1 - t)*np.sin(x1)
     dx2 = 2*a*(x2 - b*x1**2 + c*x1 - 6)
     return np.array([dx1, dx2])
 
