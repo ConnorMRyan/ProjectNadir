@@ -1,0 +1,11 @@
+# Nevergrad 1.0.12's NGOpt calls float() on 1-element arrays, an error from NumPy 2.4.
+numpy>=2.0,<2.4
+scipy>=1.13
+pandas>=2.2
+joblib>=1.4
+tqdm>=4.66
+nevergrad>=1.0.12
+# Needed by Nevergrad's BOBYQA, which does not install it itself.
+Py-BOBYQA>=1.5
+# Used by Nevergrad's NGOpt. Versions before 4.0 use np.Inf, removed in NumPy 2.0.
+cma>=4.0
