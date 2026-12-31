@@ -15,7 +15,7 @@ SPHERE = get_benchmark_configs()["Sphere_2D"]
 
 # Optimizers whose trials crash today. The marker is strict: once one works, its
 # test fails until the name is removed from this set.
-KNOWN_CRASHES = {"NGOpt"}
+KNOWN_CRASHES = set()
 
 
 @pytest.mark.parametrize("opt_name", [
@@ -44,6 +44,39 @@ def test_optimizer_improves_on_sphere(opt_name):
     })
     assert result["status"] == "PASS", result["error"]
     assert result["final_val"] < start_value
+
+
+def run_trial(config, opt_name, **overrides):
+    optimizer = config["optimizers"][opt_name]
+    np.random.seed(0)
+    return run_single_trial({
+        "func_name_dim": "test",
+        "dim": config["dim"],
+        "opt_name": opt_name,
+        "trial_num": 1,
+        "obj_func": optimizer["func"],
+        "grad_func": config["grad"],
+        "true_min_val": config["true_min_val"],
+        "start_range": config["start_range"],
+        "opt_class": optimizer["class"],
+        "opt_params": optimizer["params"],
+        "iterations": optimizer["iterations"],
+        **overrides,
+    })
+
+
+@pytest.mark.parametrize("opt_name", ["Powell", "Nelder-Mead", "COBYLA", "CMA-ES", "DE"])
+def test_large_finite_values_do_not_fail_a_trial(opt_name):
+    # Ellipsoid exceeds 1e6 inside its normal search range.
+    result = run_trial(get_benchmark_configs()["Ellipsoid_5D"], opt_name)
+    assert result["status"] == "PASS", result["error"]
+
+
+@pytest.mark.parametrize("opt_name", ["Powell", "CMA-ES", "DE"])
+@pytest.mark.parametrize("value", [np.inf, np.nan])
+def test_non_finite_objective_fails_the_trial(opt_name, value):
+    result = run_trial(SPHERE, opt_name, obj_func=lambda x: value)
+    assert result["status"] == "FAIL"
 
 
 def run_script(name, *args, cwd):

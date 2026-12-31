@@ -20,7 +20,7 @@ On Windows, activate the environment with `.venv\Scripts\activate` instead of th
 
 ## Running the benchmark
 
-Run every optimizer on every function, once each, using all CPU cores. This takes about 10 minutes on four cores:
+Run every optimizer on every function, once each, using all CPU cores. This takes about 15 minutes on four cores:
 
 ```bash
 python run_benchmark.py
