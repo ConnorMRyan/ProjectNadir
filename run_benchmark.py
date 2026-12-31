@@ -8,7 +8,9 @@ from joblib import Parallel, delayed
 from tqdm import tqdm
 import logging
 import warnings
+from nevergrad.common import errors as ng_errors
 from benchmark_config import get_benchmark_configs
+from optimizers import NevergradOptimizer
 from reporting import ConsoleLogger
 from safe_wrappers import safe_scalar_func
 
@@ -18,6 +20,17 @@ logging.basicConfig(
     format='%(asctime)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+
+def set_trial_warning_filters(opt_class):
+    """Decide which warnings fail a trial."""
+    # Numerical warnings (overflow, invalid value, ...) fail the trial.
+    warnings.filterwarnings('error', category=RuntimeWarning)
+    if issubclass(opt_class, NevergradOptimizer):
+        # Nevergrad and the libraries it calls warn about their own internals, e.g. when
+        # NGOpt's surrogate model overflows or a solver converges early, and recover.
+        # The objective is still checked: an inf or NaN value fails the trial below.
+        warnings.filterwarnings('ignore')
+        warnings.filterwarnings('error', category=ng_errors.BadLossWarning)
 
 def run_single_trial(config):
     """Runs a single optimization trial, with overflow safety tracking and error logging."""
@@ -38,7 +51,7 @@ def run_single_trial(config):
 
     try:
         with warnings.catch_warnings():
-            warnings.filterwarnings('error')  # Convert numerical warnings to exceptions
+            set_trial_warning_filters(opt_class)
 
             opt = opt_class(obj_func=obj_func, grad_func=grad_func, **opt_params)
             start_time = time.time()
@@ -47,7 +60,8 @@ def run_single_trial(config):
 
             final_pos = history[-1][0] if isinstance(history[-1], tuple) else history[-1]
 
-            with np.errstate(all='raise'):
+            # Underflow to zero is harmless; Michalewicz does it near its domain edges.
+            with np.errstate(all='raise', under='ignore'):
                 val_result = obj_func(final_pos)
 
             # Support optional (val, is_safe) return from wrapped functions
@@ -55,7 +69,7 @@ def run_single_trial(config):
                 final_val, was_safe = val_result
             else:
                 final_val = val_result
-                was_safe = np.isfinite(final_val) and abs(final_val) < 1e10
+                was_safe = np.isfinite(final_val)
 
             if not was_safe or not np.isfinite(final_val):
                 raise ValueError("Non-finite or unsafe objective value encountered.")

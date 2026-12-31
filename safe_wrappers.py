@@ -72,10 +72,14 @@ def safe_gradient_wrapper(grad_func, clip_range=(-1e4, 1e4), verbose=False):
 # -----------------------------
 # Safe Scalar Function Wrapper
 # -----------------------------
-def safe_scalar_func(func, max_abs_x=1e6, max_val=1e6, label="UnknownFunc"):
+def safe_scalar_func(func, max_abs_x=1e6, max_val=None, label="UnknownFunc"):
     """
     Wraps a function to ensure it always returns a valid scalar float.
     Enforces 1D inputs. Use for scalar-accepting optimizers like Scipy.
+
+    Large finite values are passed through: Ellipsoid, Discus and Zakharov exceed
+    1e6 inside their normal search ranges, and turning those values into inf breaks
+    the optimizers. Set max_val only to impose a deliberate cap.
     """
     def wrapped(x):
         x = np.asarray(x).flatten()
@@ -101,7 +105,7 @@ def safe_scalar_func(func, max_abs_x=1e6, max_val=1e6, label="UnknownFunc"):
                 safety_logger.warning(f"[{label}] Output is non-finite: f(x) = {val} for x = {x}")
                 return np.inf
 
-            if abs(val) > max_val:
+            if max_val is not None and abs(val) > max_val:
                 safety_logger.warning(f"[{label}] Output exceeded max_val={max_val}: f(x) = {val} for x = {x}")
                 return np.inf
 
