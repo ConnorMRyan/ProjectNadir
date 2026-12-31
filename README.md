@@ -1,153 +1,121 @@
 # ProjectNadir
 
-**ProjectNadir** is a modular benchmarking framework for testing a wide variety of optimization algorithms against a broad set of classical objective functions.
+[![Tests](https://github.com/ConnorMRyan/ProjectNadir/actions/workflows/tests.yml/badge.svg)](https://github.com/ConnorMRyan/ProjectNadir/actions/workflows/tests.yml)
 
-It emphasizes safety, reliability, and extensibility in a research or development context.
+**ProjectNadir** is a benchmarking framework that runs a range of optimization algorithms against classical objective functions and records how close each one gets to the known minimum.
 
----
+## Getting started
 
-## 🔧 Features
-
-- 🌐 Benchmark dozens of classical optimization functions (Sphere, Rastrigin, Rosenbrock, etc.)
-- 🤖 Plug-and-play support for:
-  - Gradient Descent variants (GD, Adam, LineSearchGD)
-  - Adaptive directional optimizers (Smarter, EvenSmarter)
-  - Scipy optimizers (L-BFGS-B, COBYLA, etc.)
-  - Nevergrad optimizers (NGOpt, DE, PSO, etc.)
-  - CMA-ES
-- 🔍 Fine-grained safety logging for numerical overflows, invalid gradients, and convergence anomalies
-- 📈 Extensible configuration system for tuning hyperparameters and adding new optimizers or functions
-
----
-
-## 📁 Directory Structure
-
-```
-ProjectNadir/
-├── benchmark_functions.py     # Objective functions and gradients
-├── config.py                  # Benchmark configurations
-├── run_benchmark.py           # Benchmark entry point
-├── optimizers.py              # Optimizer implementations
-├── safe_wrappers.py           # Safe guards for numerical stability
-├── logs/                      # Generated log files
-└── results/                   # Output from benchmark runs
-```
-
----
-
-## 🚀 Getting Started
-
-### 1. Clone the Repository
+You need Python 3.11 or newer.
 
 ```bash
 git clone https://github.com/ConnorMRyan/ProjectNadir.git
 cd ProjectNadir
-```
-
-### 2. Create Virtual Environment (Recommended)
-
-```bash
-python -m venv .venv
-source .venv/bin/activate  # or .venv\Scripts\activate on Windows
-```
-
-### 3. Install Dependencies
-
-```bash
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-> You may also need:
-> ```bash
-> pip install nevergrad scipy numpy
-> ```
+On Windows, activate the environment with `.venv\Scripts\activate` instead of the `source` line.
 
----
+## Running the benchmark
 
-## ✅ Running the Benchmark
+Run every optimizer on every function, once each, using all CPU cores. This takes about 10 minutes on four cores:
 
 ```bash
 python run_benchmark.py
 ```
 
-Or use filters to test specific cases:
+Run only some optimizers, with three random starts for each function:
 
 ```bash
-python run_benchmark.py --optimizer Adam --function Rastrigin --dimensions 10
+python run_benchmark.py --optimizer Adam L-BFGS-B --num-starts 3
 ```
 
----
+| Option | Default | Meaning |
+|---|---|---|
+| `--optimizer NAME [NAME ...]` | all | Run only these optimizers. Names are listed below and are case-sensitive. |
+| `--num-starts N` | 1 | Number of independent trials, each from a random start position. |
+| `--num-workers N` | -1 | Number of CPU cores to use. -1 uses all of them. |
+| `--output NAME` | `benchmark_results_<timestamp>.csv` | File name for the results, inside `benchmark_results/`. |
 
-## 🧪 Example Output
+There is no option to filter by function or dimension. To do that, edit `function_properties` or `DEFAULT_DIMENSIONS` in `benchmark_config.py`.
 
-The framework will automatically:
-- Evaluate all combinations of optimizers and functions across dimensions
-- Log progress to console and log files
-- Save results in structured files for downstream analysis
+### Output
 
----
+Each run writes one CSV file to `benchmark_results/`, with one row per trial:
 
-## 🧱 Extending the Framework
+- `function_name` (such as `Sphere_2D`), `dim`, `optimizer`, `trial` and `iterations` identify the trial.
+- `final_val` is the value the optimizer reached, `true_min_val` is the target, and `error` is the difference.
+- `runtime_s` is the time the optimizer took.
+- `status` is `PASS` if the trial finished and `FAIL` if it crashed. For a failed trial, `error` holds the message. `PASS` does not mean that the optimizer found the minimum.
 
-### Adding a New Optimizer:
+Tracebacks from failed trials go to `benchmark_errors.log`. Numerical problems caught by the safety wrappers go to `overflow_safety.log`.
 
-1. Create a subclass of `BaseOptimizer` in `optimizers.py`
-2. Register it in `config.py` under `base_optimizer_params`
+To summarize the failures in the newest results file:
 
-### Adding a New Benchmark Function:
+```bash
+python Failcheck.py
+```
 
-1. Implement function and gradient in `benchmark_functions.py`
-2. Register it in `function_properties` in `config.py`
+## What is included
 
----
+**Optimizers**, by the name to pass to `--optimizer`:
 
-## 🧯 Safety & Stability
+| Group | Names |
+|---|---|
+| Gradient descent | `GD`, `Adam`, `LineSearchGD` |
+| Adaptive directional search | `Adaptive`, `SmarterAdaptive`, `EvenSmarterAdaptive` |
+| SciPy | `L-BFGS-B`, `Nelder-Mead`, `Powell`, `COBYLA` |
+| Nevergrad | `Nevergrad`, `PSO`, `DE`, `TwoPointsDE`, `BOBYQA`, `NGOpt` |
+| CMA-ES (own implementation) | `CMA-ES` |
 
-ProjectNadir includes:
-- Safe wrappers to guard against numerical issues (overflow, NaNs, Inf)
-- Automatic clipping of input domains
-- Logging of every dangerous evaluation to `overflow_safety.log`
+**Functions:** Sphere, Rastrigin, Rosenbrock, Ackley, Griewank, Schwefel, Michalewicz, DropWave, LunacekBiRastrigin, ShiftedSphere, ShiftedRastrigin, HybridSphereRastrigin, Ellipsoid, Discus, Zakharov, StyblinskiTang, Step, QuarticNoise and Branin2D.
 
----
+All of them have gradients except LunacekBiRastrigin and Step, which are skipped for optimizers that need one. Each function runs in 2, 5, 10 and 20 dimensions, except Branin2D, which is only defined in 2.
 
-## 📊 Benchmark Coverage
+## Files
 
-| Function             | Gradients | Safeguards | Notes                          |
-|----------------------|-----------|------------|--------------------------------|
-| Sphere               | ✅        | ✅         |                                |
-| Rastrigin            | ✅        | ✅         |                                |
-| Rosenbrock           | ✅        | ✅         |                                |
-| Ackley               | ✅        | ✅         | Wrapped with overflow protection |
-| DropWave             | ✅        | ✅         |                                |
-| LunacekBiRastrigin   | ❌        | ✅         | No gradient available          |
-| ShiftedSphere        | ✅        | ✅         |                                |
+```
+ProjectNadir/
+├── run_benchmark.py         # Command line entry point
+├── benchmark_config.py      # Optimizer settings, functions and dimensions
+├── benchmark_functions.py   # Objective functions and their gradients
+├── optimizers.py            # Optimizer implementations
+├── safe_wrappers.py         # Guards against NaN, infinity and exceptions
+├── reporting.py             # Console output
+├── Failcheck.py             # Summary of failed trials
+├── benchmark_results/       # CSV output
+├── tests/                   # Test suite
+├── requirements.txt         # Packages needed to run the benchmark
+└── requirements-dev.txt     # The same, plus pytest
+```
 
----
+## Adding an optimizer or a function
 
-## 📚 References
+To add an optimizer, subclass `BaseOptimizer` in `optimizers.py`, then add it to `base_optimizer_params` in `benchmark_config.py`.
+
+To add a function, write it and its gradient in `benchmark_functions.py`, then add both to `function_properties` in `benchmark_config.py`. Set `"grad"` to `None` if it has no gradient. The comment above `function_properties` explains how to give the known minimum. The tests pick up new entries in both dictionaries automatically and compare each gradient with a numerical one.
+
+## Running the tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+GitHub runs the same tests on each pull request.
+
+## References
 
 - [Nevergrad](https://github.com/facebookresearch/nevergrad)
 - [CMA-ES](https://cma-es.github.io/)
-- [Scipy Optimize](https://docs.scipy.org/doc/scipy/reference/optimize.html)
+- [SciPy optimize](https://docs.scipy.org/doc/scipy/reference/optimize.html)
 
----
+## Author
 
-## 🛠 Requirements
+Connor M. Ryan, [@ConnorMRyan](https://github.com/ConnorMRyan)
 
-- Python 3.8+
-- NumPy
-- SciPy
-- Nevergrad
-
----
-
-## 👤 Author
-
-Connor M. Ryan  
-GitHub: [@ConnorMRyan](https://github.com/ConnorMRyan)
-
----
-
-## 📄 License
+## License
 
 MIT License © 2025 Connor M. Ryan

@@ -1,0 +1,8 @@
+numpy
+scipy
+pandas
+joblib
+tqdm
+nevergrad
+matplotlib
+Py-BOBYQA
