@@ -1,8 +1,8 @@
 """Make the top-level modules importable and keep test runs out of the repo's logs.
 
 safe_wrappers.py and run_benchmark.py open their log files in the current
-directory when they are imported, and overflow_safety.log is tracked by git.
-Importing them once from a scratch directory sends that output there instead.
+directory when they are imported. Importing them once from a scratch directory
+sends that output there instead.
 """
 import os
 import sys
