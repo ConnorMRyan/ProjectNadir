@@ -85,7 +85,7 @@ ProjectNadir/
 ├── safe_wrappers.py         # Guards against NaN, infinity and exceptions
 ├── reporting.py             # Console output
 ├── Failcheck.py             # Summary of failed trials
-├── benchmark_results/       # CSV output
+├── benchmark_results/       # CSV output, created by the first run and not tracked by git
 ├── tests/                   # Test suite
 ├── requirements.txt         # Packages needed to run the benchmark
 └── requirements-dev.txt     # The same, plus pytest
