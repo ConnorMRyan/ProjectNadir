@@ -28,3 +28,6 @@ print(top_errors)
 print(f"\nTotal failures: {len(failures_df)}")
 print("\nSample failing rows:")
 print(failures_df.head(10))
+
+print("\nFailures by optimizer:")
+print(failures_df["optimizer"].value_counts())

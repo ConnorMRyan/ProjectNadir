@@ -32,14 +32,23 @@ Run only some optimizers, with three random starts for each function:
 python run_benchmark.py --optimizer Adam L-BFGS-B --num-starts 3
 ```
 
+Run only on some functions:
+
+```bash
+python run_benchmark.py --function Rastrigin Ackley
+```
+
+`python Main.py benchmark` does the same as `python run_benchmark.py` and takes the same options.
+
 | Option | Default | Meaning |
 |---|---|---|
 | `--optimizer NAME [NAME ...]` | all | Run only these optimizers. Names are listed below and are case-sensitive. |
+| `--function NAME [NAME ...]` | all | Run only on these functions, in every dimension. Names are listed below and are case-sensitive. |
 | `--num-starts N` | 1 | Number of independent trials, each from a random start position. |
 | `--num-workers N` | -1 | Number of CPU cores to use. -1 uses all of them. |
 | `--output NAME` | `benchmark_results_<timestamp>.csv` | File name for the results, inside `benchmark_results/`. |
 
-There is no option to filter by function or dimension. To do that, edit `function_properties` or `DEFAULT_DIMENSIONS` in `benchmark_config.py`.
+There is no option to filter by dimension. To do that, edit `DEFAULT_DIMENSIONS` in `benchmark_config.py`.
 
 ### Output
 
@@ -78,7 +87,8 @@ All of them have gradients except LunacekBiRastrigin and Step, which are skipped
 
 ```
 ProjectNadir/
-├── run_benchmark.py         # Command line entry point
+├── run_benchmark.py         # Runs the benchmark from the command line
+├── Main.py                  # The same, as `Main.py benchmark`
 ├── benchmark_config.py      # Optimizer settings, functions and dimensions
 ├── benchmark_functions.py   # Objective functions and their gradients
 ├── optimizers.py            # Optimizer implementations

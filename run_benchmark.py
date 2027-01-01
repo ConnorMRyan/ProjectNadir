@@ -9,7 +9,7 @@ from tqdm import tqdm
 import logging
 import warnings
 from nevergrad.common import errors as ng_errors
-from benchmark_config import get_benchmark_configs
+from benchmark_config import function_properties, get_benchmark_configs
 from optimizers import NevergradOptimizer
 from reporting import ConsoleLogger
 from safe_wrappers import safe_scalar_func
@@ -104,7 +104,7 @@ def run_single_trial(config):
             "status": "FAIL"
         }
 
-def run_benchmark(optimizers_to_run=None, num_starts=10, num_workers=-1, output_filename=None):
+def run_benchmark(optimizers_to_run=None, num_starts=10, num_workers=-1, output_filename=None, functions_to_run=None):
     """Orchestrates the full benchmark run based on provided arguments."""
     logger = ConsoleLogger()
     logger.header("Benchmark Initializing")
@@ -116,7 +116,14 @@ def run_benchmark(optimizers_to_run=None, num_starts=10, num_workers=-1, output_
     if optimizers_to_run:
         logger.info(f"Filtering to run only: {', '.join(optimizers_to_run)}")
 
+    if functions_to_run:
+        logger.info(f"Filtering to run only on: {', '.join(functions_to_run)}")
+
     for func_name_dim, config in benchmark_configs.items():
+        # Keys are the function name plus its dimension, such as "Sphere_2D".
+        if functions_to_run and func_name_dim.rsplit('_', 1)[0] not in functions_to_run:
+            continue
+
         all_optimizers = config['optimizers']
         active_optimizers = {k: v for k, v in all_optimizers.items() if not optimizers_to_run or k in optimizers_to_run}
 
@@ -173,18 +180,28 @@ def run_benchmark(optimizers_to_run=None, num_starts=10, num_workers=-1, output_
     logger.header("Benchmark Complete")
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Run the optimizer benchmark suite.")
+def add_benchmark_arguments(parser):
+    """Adds the benchmark options, shared by this script and Main.py."""
     parser.add_argument('--optimizer', nargs='+', help='Run only the specified optimizer(s).')
+    parser.add_argument('--function', nargs='+', choices=list(function_properties), metavar='FUNCTION',
+                        help='Run only on the specified benchmark function(s), in every dimension.')
     parser.add_argument('--num-starts', type=int, default=1, help='The number of independent trials.')
     parser.add_argument('--num-workers', type=int, default=-1, help='The number of CPU cores to use.')
     parser.add_argument('--output', type=str, default=None, help='Specify a custom name for the output CSV file.')
 
-    args = parser.parse_args()
 
+def run_from_arguments(args):
+    """Runs the benchmark with options parsed by add_benchmark_arguments."""
     run_benchmark(
         optimizers_to_run=args.optimizer,
+        functions_to_run=args.function,
         num_starts=args.num_starts,
         num_workers=args.num_workers,
         output_filename=args.output
     )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run the optimizer benchmark suite.")
+    add_benchmark_arguments(parser)
+    run_from_arguments(parser.parse_args())
