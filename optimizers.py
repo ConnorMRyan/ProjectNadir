@@ -247,11 +247,6 @@ def generate_smarter_directions(dim, n, grad, momentum=None, exploration_ratio=0
         directions.extend(rand_dirs)
     return np.array(directions)
 
-def adaptive_k(grad_norm, entropy, total_dirs):
-    score = (20 / (grad_norm + 0.1)) * (1 + entropy / (np.log(total_dirs) + 1e-10))
-    return int(np.clip(np.ceil(score), 1, total_dirs))
-
-
 # === Adaptive Directional Optimizers ===
 
 class AdaptiveOptimizer(BaseOptimizer):
@@ -286,15 +281,11 @@ class AdaptiveOptimizer(BaseOptimizer):
             dirs = generate_directions(len(pos))
             probed = pos + step_size * dirs
             values = np.array([self.obj_func(p) for p in probed])
-            probs = np.abs(values)
-            probs = probs / np.sum(probs) if np.sum(probs) > 1e-10 else np.ones_like(probs) / len(probs)
-            entropy = -np.sum(probs * np.log(probs + 1e-10))
-            k = adaptive_k(grad_norm, entropy, len(dirs))
-            best_dir = dirs[np.argmin(values[:k])]
+            best_dir = dirs[np.argmin(values)]
             velocity = pos - prev_pos
             new_pos = pos + step_size * best_dir + self.momentum_coeff * velocity
 
-            history.append((pos.copy(), k))
+            history.append((pos.copy(), len(dirs)))
             f_values.append(self.obj_func(pos))
             prev_pos, pos = pos.copy(), new_pos
 

@@ -8,6 +8,7 @@ import pytest
 
 from benchmark_config import base_optimizer_params, get_benchmark_configs
 from conftest import REPO_ROOT
+from optimizers import AdaptiveOptimizer
 from run_benchmark import run_single_trial
 
 SPHERE = get_benchmark_configs()["Sphere_2D"]
@@ -79,6 +80,21 @@ def test_non_finite_objective_fails_the_trial(opt_name, value):
     assert result["status"] == "FAIL"
 
 
+def test_adaptive_moves_to_the_best_probed_point():
+    probes = []
+
+    def steep(x):  # A large gradient, where only some of the probes used to count.
+        value = 1000 * np.sum(x ** 2)
+        probes.append((value, x.copy()))
+        return value
+
+    np.random.seed(0)
+    opt = AdaptiveOptimizer(steep, lambda x: 2000 * x, step_size=0.05)
+    history, _ = opt.optimize(np.array([3.0, 3.0]), 2)
+    best_first_probe = min(probes[:20], key=lambda probe: probe[0])[1]
+    np.testing.assert_allclose(history[1][0], best_first_probe)
+
+
 def run_script(name, *args, cwd):
     result = subprocess.run(
         [sys.executable, str(REPO_ROOT / name), *args],
@@ -96,3 +112,21 @@ def test_command_line_saves_results_that_failcheck_reads(tmp_path):
 
     output = run_script("Failcheck.py", cwd=tmp_path)
     assert f"Total failures: {(results['status'] == 'FAIL').sum()}" in output
+
+
+@pytest.mark.parametrize("command", [["run_benchmark.py"], ["Main.py", "benchmark"]])
+def test_function_filter(command, tmp_path):
+    run_script(*command, "--function", "Sphere", "Branin2D", "--optimizer", "GD",
+               "--num-workers", "1", "--output", "filtered.csv", cwd=tmp_path)
+    results = pd.read_csv(tmp_path / "benchmark_results" / "filtered.csv")
+    # ShiftedSphere and HybridSphereRastrigin must not match "Sphere".
+    assert set(results["function_name"]) == {
+        "Sphere_2D", "Sphere_5D", "Sphere_10D", "Sphere_20D", "Branin2D_2D"}
+
+
+def test_unknown_function_is_rejected(tmp_path):
+    result = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "run_benchmark.py"), "--function", "Spheer"],
+        cwd=tmp_path, capture_output=True, text=True, timeout=300)
+    assert result.returncode == 2
+    assert "Spheer" in result.stderr
