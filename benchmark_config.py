@@ -76,7 +76,9 @@ base_optimizer_params = {
     },
     "PSO": {
         "class": NevergradOptimizer,
-        "params": {"optimizer_name": "PSO"}
+        # Nevergrad's "PSO" searches through an arctan transform of the bounds, which did
+        # worse on nearly every function here. This is the same PSO without the transform.
+        "params": {"optimizer_name": "RealSpacePSO"}
     },
     "DE": {
         "class": NevergradOptimizer,
