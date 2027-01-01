@@ -2,7 +2,22 @@
 
 [![Tests](https://github.com/ConnorMRyan/ProjectNadir/actions/workflows/tests.yml/badge.svg)](https://github.com/ConnorMRyan/ProjectNadir/actions/workflows/tests.yml)
 
-**ProjectNadir** is a benchmarking framework that runs a range of optimization algorithms against classical objective functions and records how close each one gets to the known minimum.
+ProjectNadir is a Python benchmark that runs 17 optimization algorithms on 19 classic test functions and records how close each one gets to the known minimum. It compares SciPy and Nevergrad methods with my own implementations of CMA-ES, gradient descent and an adaptive directional search.
+
+**[Race five of the optimizers in your browser](https://connorryan.dev/nadir/)**, or read about [the bug that failed the benchmark's best optimizer](https://connorryan.dev/notes/benchmark/).
+
+## Results
+
+![Grid of 17 optimizers by 18 functions in 10 dimensions. Powell solves the most at 69%, then NGOpt at 57% and L-BFGS-B at 37%.](docs/results-10d.png)
+
+*How many of 10 random starts finished within 0.01 of the true minimum, in 10 dimensions. A dash means that the pair was skipped because the function has no gradient. Run on January 1, 2027.*
+
+Powell's method came first in both sizes tested, solving 79% of its trials in 2 dimensions and 69% in 10. Some cautions when reading the chart:
+
+- **The functions suit Powell.** It searches along one axis at a time, and many of these functions can be solved one axis at a time.
+- **Budgets aren't equal.** Each optimizer gets a set number of iterations, and some evaluate the function many more times per iteration than others.
+- **Settings matter.** Adam scores 0% because its step size of 0.001 is too small to travel far in 1,000 steps.
+- **My adaptive methods don't win.** The best of them solved 21% in 2 dimensions and 8% in 10.
 
 ## Getting started
 
@@ -124,7 +139,7 @@ GitHub runs the same tests on each pull request.
 
 ## Author
 
-Connor M. Ryan, [@ConnorMRyan](https://github.com/ConnorMRyan)
+Connor M. Ryan, [connorryan.dev](https://connorryan.dev)
 
 ## License
 
