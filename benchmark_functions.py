@@ -163,10 +163,12 @@ def step_nd(x):
     return np.sum(np.floor(x + 0.5)**2)
 # No gradient for Step function, so grad=None
 
+def quartic_nd(x):
+    i = np.arange(1, len(x) + 1)
+    return np.sum(i * x**4)
+
 def quartic_with_noise_nd(x):
-    d = len(x)
-    i = np.arange(1, d + 1)
-    return np.sum(i * x**4) + np.random.uniform(0, 1)
+    return quartic_nd(x) + np.random.uniform(0, 1)
 
 def grad_quartic_with_noise_nd(x):
     # Gradient is calculated for the deterministic part only
@@ -252,3 +254,25 @@ def grad_shifted_rastrigin_nd(x, shift=None):
         shift = np.ones_like(x) * 3.0
     z = x - shift
     return 2 * z + 20 * np.pi * np.sin(2 * np.pi * z)
+
+# === Moved Functions ===
+
+def move_function(func, grad, min_pos, start_range, rng):
+    """Put the minimum at a random place in the start range and rotate the function around it.
+
+    The minimum lands uniformly in the middle 80% of the range in every coordinate. The
+    minimum value, the shape and the start range stay the same. Returns the new function,
+    gradient (None if grad is None) and minimum position.
+    """
+    dim = len(min_pos)
+    lower, upper = start_range
+    margin = 0.1 * (upper - lower)
+    new_min_pos = rng.uniform(lower + margin, upper - margin, size=dim)
+    rotation, _ = np.linalg.qr(rng.normal(size=(dim, dim)))
+
+    def to_original(x):
+        return min_pos + rotation @ (np.asarray(x).ravel() - new_min_pos)
+
+    def moved_func(x): return func(to_original(x))
+    def moved_grad(x): return rotation.T @ grad(to_original(x))
+    return moved_func, (moved_grad if grad is not None else None), new_min_pos
