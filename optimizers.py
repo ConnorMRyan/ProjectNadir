@@ -1,3 +1,5 @@
+import threading
+
 import numpy as np
 import scipy.optimize
 
@@ -99,6 +101,53 @@ class CMAESOptimizer(BaseOptimizer):
 
 
 # === Nevergrad Wrapper ===
+def make_nevergrad_repeatable():
+    """Make NGOpt give the same result for the same NumPy seed. It broke that in two ways."""
+    import cma
+    from nevergrad.optimization import recaster
+
+    # cma reseeds NumPy from the clock. With no seed it carries on from NumPy's current state.
+    cma.CMAOptions.defaults()["seed"] = np.nan
+
+    # NGOpt runs several optimizers in background threads that share NumPy's random state, so
+    # the numbers each one drew depended on timing. Let only one thread work at a time.
+    if not hasattr(recaster._MessagingThread, "is_lockstep"):
+        recaster._MessagingThread = _lockstep_thread(recaster._MessagingThread)
+
+
+def _lockstep_thread(base):
+    """A Nevergrad background thread that makes its caller wait until it has nothing left to do."""
+    class LockstepThread(base):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._answered = threading.Semaphore(0)
+            put_ask, put_tell = self.messages_ask.put, self.messages_tell.put
+
+            def ask(point):  # The thread has a new point to evaluate, or has finished
+                put_ask(point)
+                self._answered.release()
+
+            def tell(value):  # The caller has evaluated the last point
+                put_tell(value)
+                self._wait_for_answer()
+
+            self.messages_ask.put, self.messages_tell.put = ask, tell
+
+        def start(self):
+            super().start()
+            self._wait_for_answer()
+
+        def _wait_for_answer(self):
+            if threading.current_thread() is self:
+                return
+            while not self._answered.acquire(timeout=0.05):
+                if not self.is_alive():  # It finished earlier, so no answer is coming
+                    return
+
+    LockstepThread.is_lockstep = True
+    return LockstepThread
+
+
 class NevergradOptimizer(BaseOptimizer):
     def __init__(self, obj_func, dim, budget, lower=None, upper=None, optimizer_name="NGOpt", **kwargs):
         super().__init__(obj_func)
@@ -109,12 +158,8 @@ class NevergradOptimizer(BaseOptimizer):
         self.upper = upper
 
     def optimize(self, start_pos, iterations=None):
-        import cma
         import nevergrad as ng
-
-        # Inside NGOpt, cma reseeds NumPy from the clock, so a seeded trial would differ
-        # on every run. With no seed of its own it carries on from NumPy's current state.
-        cma.CMAOptions.defaults()["seed"] = np.nan
+        make_nevergrad_repeatable()
 
         if self.optimizer_name not in ng.optimizers.registry:
             raise ValueError(f"Optimizer '{self.optimizer_name}' not found in Nevergrad registry.")
