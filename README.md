@@ -4,20 +4,24 @@
 
 ProjectNadir is a Python benchmark that runs 17 optimization algorithms on 19 classic test functions and records how close each one gets to the known minimum. It compares SciPy and Nevergrad methods with my own implementations of CMA-ES, gradient descent and an adaptive directional search.
 
-**[Race five of the optimizers in your browser](https://connorryan.dev/nadir/)**, or read about [the bug that failed the benchmark's best optimizer](https://connorryan.dev/notes/benchmark/).
+**[Race five of the optimizers in your browser](https://connorryan.dev/nadir/)**, or read about [the safety check that wrongly failed Powell's method](https://connorryan.dev/notes/benchmark/).
 
 ## Results
 
-![Grid of 17 optimizers by 18 functions in 10 dimensions. Powell solves the most at 69%, then NGOpt at 57% and L-BFGS-B at 37%.](docs/results-10d.png)
+![Bar chart of the average place of 16 optimizers. NGOpt leads at 4.3, followed by PSO and CMA-ES at 5.7 and BOBYQA at 5.9. SmarterAdaptive is last at 11.6.](docs/ranking.png)
 
-*How many of 10 random starts finished within 0.01 of the true minimum, in 10 dimensions. A dash means that the pair was skipped because the function has no gradient. Run on January 1, 2027.*
+*Each optimizer's average place over 14 functions in 2, 5, 10 and 20 dimensions, with three trials on each. Run on January 2, 2027, with `python run_benchmark.py --num-starts 3`.*
 
-Powell's method came first in both sizes tested, solving 79% of its trials in 2 dimensions and 69% in 10. Some cautions when reading the chart:
+NGOpt comes first, but it is not clearly ahead of the next three. What to know when reading the chart:
 
-- **The functions suit Powell.** It searches along one axis at a time, and many of these functions can be solved one axis at a time.
-- **Budgets aren't equal.** Each optimizer gets a set number of iterations, and some evaluate the function many more times per iteration than others.
-- **Settings matter.** Adam scores 0% because its step size of 0.001 is too small to travel far in 1,000 steps.
-- **My adaptive methods don't win.** The best of them solved 21% in 2 dimensions and 8% in 10.
+- **Close places are not real differences.** Redrawing the set of functions puts NGOpt anywhere from 1st to 3rd, BOBYQA from 1st to 7th, and Powell from 3rd to 8th.
+- **Moving and rotating the functions changed the order.** Powell's method came first when many minimums sat in the middle of the range and lined up with the axes. It is now 7th.
+- **Budgets aren't equal.** NGOpt used a median of 3,000 function evaluations. L-BFGS-B used 18, plus 18 gradients, and solved the most trials (41% against 38%).
+- **My adaptive methods don't win.** They come 12th, 15th and 16th of 16.
+
+![Grid of 16 optimizers by 16 functions in 10 dimensions. NGOpt solves the most trials, and no optimizer solves DropWave, Rastrigin, Schwefel or StyblinskiTang.](docs/results-10d.png)
+
+*The percentage of trials that finished within 0.01 of the true minimum, in 10 dimensions.*
 
 ## Getting started
 
@@ -41,7 +45,7 @@ Run every optimizer on every function, once each, then rank them and draw the ch
 python run_benchmark.py
 ```
 
-It uses all CPU cores and takes about @@MIN@@ minutes on four. Most of that is BOBYQA and NGOpt. For a ranking you can rely on, use `--num-starts 3` or more.
+It uses all CPU cores and takes about 15 minutes on four. Most of that is BOBYQA and NGOpt. For a ranking you can rely on, use `--num-starts 3` or more.
 
 Run only some optimizers, with three random starts for each function:
 
