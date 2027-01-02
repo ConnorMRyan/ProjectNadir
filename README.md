@@ -2,26 +2,27 @@
 
 [![Tests](https://github.com/ConnorMRyan/ProjectNadir/actions/workflows/tests.yml/badge.svg)](https://github.com/ConnorMRyan/ProjectNadir/actions/workflows/tests.yml)
 
-ProjectNadir is a Python benchmark that runs 17 optimization algorithms on 19 classic test functions and records how close each one gets to the known minimum. It compares SciPy and Nevergrad methods with my own implementations of CMA-ES, gradient descent and an adaptive directional search.
+ProjectNadir is a Python benchmark that runs 16 optimization algorithms on 17 classic test functions and records how close each one gets to the known minimum. It compares SciPy and Nevergrad methods with my own implementations of CMA-ES, gradient descent and an adaptive directional search.
 
-**[Race five of the optimizers in your browser](https://connorryan.dev/nadir/)**, or read about [the safety check that wrongly failed Powell's method](https://connorryan.dev/notes/benchmark/).
+**[Race six of the optimizers in your browser](https://connorryan.dev/nadir/)**, or read about [the safety check that wrongly failed Powell's method](https://connorryan.dev/notes/benchmark/).
 
 ## Results
 
-![Bar chart of the average place of 16 optimizers. NGOpt leads at 4.3, followed by PSO and CMA-ES at 5.7 and BOBYQA at 5.9. SmarterAdaptive is last at 11.6.](docs/ranking.png)
+![Bar chart of the average place of 16 optimizers. L-BFGS-B leads at 3.8, followed by Powell at 5.1, CMA-ES at 5.5 and NGOpt at 6.0. Adaptive is last at 13.4.](docs/ranking.png)
 
-*Each optimizer's average place over 14 functions in 2, 5, 10 and 20 dimensions, with three trials on each. Run on January 2, 2027, with `python run_benchmark.py --num-starts 3`.*
+*Each optimizer's average place over 57 problems: 15 functions in up to four sizes, 10 trials each, with equal budgets. All 9,840 trials finished. Run on January 2, 2027, with `python run_benchmark.py --num-starts 10`.*
 
-NGOpt comes first, but it is not clearly ahead of the next three. What to know when reading the chart:
+L-BFGS-B comes first, and it solved 62% of its trials. What to know when reading the chart:
 
-- **Close places are not real differences.** Redrawing the set of functions puts NGOpt anywhere from 1st to 3rd, BOBYQA from 1st to 7th, and Powell from 3rd to 8th.
-- **Moving and rotating the functions changed the order.** Powell's method came first when many minimums sat in the middle of the range and lined up with the axes. It is now 7th.
-- **Budgets aren't equal.** NGOpt used a median of 3,000 function evaluations. L-BFGS-B used 18, plus 18 gradients, and solved the most trials (41% against 38%).
-- **My adaptive methods don't win.** They come 12th, 15th and 16th of 16.
+- **Gradients explain L-BFGS-B's lead.** It is given each function's exact gradient, and that counts as one evaluation. When it had to estimate gradients from extra function calls instead, it came 3rd, close behind Powell and CMA-ES.
+- **My CMA-ES comes 3rd.** It solved 45% of its trials, more than Powell's 40%, but its likely rank runs from 2nd to 6th.
+- **Close places are not real differences.** Redrawing the set of functions puts Powell anywhere from 2nd to 4th, and PSO from 2nd to 7th.
+- **Size changes the order.** In 20 dimensions, NGOpt is 2nd and Powell drops to 4th.
+- **My adaptive methods don't win.** They come 14th, 15th and 16th of 16. `SmarterAdaptive` and `EvenSmarterAdaptive` gave the same result in 548 of 570 trials, so the extra step in the second one hardly ever matters.
 
-![Grid of 16 optimizers by 16 functions in 10 dimensions. NGOpt solves the most trials, and no optimizer solves DropWave, Rastrigin, Schwefel or StyblinskiTang.](docs/results-10d.png)
+![Grid of 16 optimizers by 16 functions in 10 dimensions. L-BFGS-B solves the most, and no optimizer solves HybridSphereRastrigin, LunacekBiRastrigin, Michalewicz, Rastrigin or Schwefel.](docs/results-10d.png)
 
-*The percentage of trials that finished within 0.01 of the true minimum, in 10 dimensions.*
+*The percentage of trials that got within 0.01 of the true minimum, in 10 dimensions.*
 
 ## Getting started
 
@@ -45,7 +46,7 @@ Run every optimizer on every function, once each, then rank them and draw the ch
 python run_benchmark.py
 ```
 
-It uses all CPU cores and takes about 15 minutes on four. Most of that is BOBYQA and NGOpt. For a ranking you can rely on, use `--num-starts 3` or more.
+It uses all CPU cores and takes about 15 minutes on four. Most of that is BOBYQA in 20 dimensions. For a ranking you can rely on, use `--num-starts 3` or more. The results above took 10 starts and about two and a half hours.
 
 Run only some optimizers, with three random starts for each function:
 
@@ -65,13 +66,12 @@ python run_benchmark.py --function Rastrigin Ackley
 |---|---|---|
 | `--optimizer NAME [NAME ...]` | all | Run only these optimizers. Names are listed below and are case-sensitive. |
 | `--function NAME [NAME ...]` | all | Run only on these functions, in every dimension. Names are listed below and are case-sensitive. |
+| `--dim N [N ...]` | all | Run only in these numbers of dimensions: 2, 5, 10 or 20. |
 | `--num-starts N` | 1 | Number of independent trials, each from a random start position. |
 | `--seed N` | 0 | Picks the start positions and where the minimums go. The same seed gives the same results again. |
 | `--original-functions` | off | Leave every minimum where the textbook puts it, instead of moving it. |
 | `--num-workers N` | -1 | Number of CPU cores to use. -1 uses all of them. |
 | `--output NAME` | `benchmark_results_<timestamp>.csv` | File name for the results, inside `benchmark_results/`. |
-
-There is no option to filter by dimension. To do that, edit `DEFAULT_DIMENSIONS` in `benchmark_config.py`.
 
 ### What keeps it fair
 
@@ -79,7 +79,10 @@ There is no option to filter by dimension. To do that, edit `DEFAULT_DIMENSIONS`
 - **Same problem for everyone.** In each trial, every optimizer gets the same function and the same start position.
 - **Step sizes that fit the function.** The optimizers written in this project take steps sized to the width of the start range, which runs from 2.56 to 1200. `python tune_steps.py Adam` shows how a size was chosen: it ranks several against each other, on different problems from the ones in the benchmark. SciPy and Nevergrad methods keep their default settings.
 
-Budgets are not equal. Each optimizer gets a set number of iterations, and some evaluate the function far more often than others. The ranking shows the number of evaluations next to each result.
+- **Equal budgets.** Every optimizer gets the same number of evaluations: 1,200 in 2 dimensions, 3,000 in 5, 6,000 in 10 and 12,000 in 20. A function call and a gradient call each count as one. An optimizer that stops early starts again from a new random position, until its budget is used.
+- **The best point counts.** A trial is scored by the best point the optimizer evaluated, not by the one it happened to end on.
+
+Counting a gradient as one evaluation is generous to the methods that use gradients, because a gradient in 20 dimensions often costs more than a single function call.
 
 ### Output
 
@@ -88,7 +91,7 @@ Each run writes its files to `benchmark_results/`. Next to the results file, `<n
 - `<name>_ranking.csv` and `<name>_ranking.png`, the ranking.
 - `<name>_solved_<dim>d.png`, a grid for each dimension of how many trials each optimizer solved on each function.
 
-Optimizers are ranked by their average place over all problems, where a problem is one function in one dimension. Only problems that every optimizer ran count, and QuarticNoise is left out because its noise hides small errors. The likely rank is the range an optimizer falls in when the set of functions is redrawn at random, so optimizers whose ranges overlap are not clearly different. To rank an older file again:
+Optimizers are ranked by their average place over all problems, where a problem is one function in one dimension. Only problems that every optimizer ran count. QuarticNoise adds random noise to every value the optimizer sees, so it is scored without that noise. The likely rank is the range an optimizer falls in when the set of functions is redrawn at random, so optimizers whose ranges overlap are not clearly different. To rank an older file again:
 
 ```bash
 python ranking.py benchmark_results/<name>.csv
@@ -96,9 +99,10 @@ python ranking.py benchmark_results/<name>.csv
 
 The results file has one row per trial:
 
-- `function_name` (such as `Sphere_2D`), `dim`, `optimizer`, `trial` and `iterations` identify the trial.
+- `function_name` (such as `Sphere_2D`), `dim`, `optimizer`, `trial` and `budget` identify the trial.
 - `final_val` is the value the optimizer reached, `true_min_val` is the target, and `error` is the difference.
-- `func_evals` and `grad_evals` count how often the optimizer called the function and its gradient.
+- `func_evals` and `grad_evals` count how often the optimizer called the function and its gradient. `restarts` counts how often it started again.
+- `evals_to_solve` is the number of evaluations it took to get within 0.01 of the minimum. It is empty if the trial never did, and for QuarticNoise.
 - `runtime_s` is the time the optimizer took.
 - `status` is `PASS` if the trial finished and `FAIL` if it crashed. For a failed trial, `error` holds the message. `PASS` does not mean that the optimizer found the minimum.
 
@@ -109,6 +113,8 @@ To summarize the failures in the newest results file:
 ```bash
 python Failcheck.py
 ```
+
+Add a path to check another file. If a run is stopped early, the results file keeps the trials that had finished.
 
 ## What is included
 
@@ -126,7 +132,7 @@ python Failcheck.py
 
 **Functions:** Sphere, Rastrigin, Rosenbrock, Ackley, Griewank, Schwefel, Michalewicz, DropWave, LunacekBiRastrigin, ShiftedSphere, ShiftedRastrigin, HybridSphereRastrigin, Ellipsoid, Discus, Zakharov, StyblinskiTang, Step, QuarticNoise and Branin2D.
 
-All of them have gradients except LunacekBiRastrigin and Step, which are skipped for optimizers that need one. Each function runs in 2, 5, 10 and 20 dimensions, except Branin2D, which is only defined in 2. Once moved, ShiftedSphere and ShiftedRastrigin are copies of Sphere and Rastrigin, so they only run with `--original-functions` or when you name them.
+All of them have gradients except LunacekBiRastrigin and Step. Only the gradient descent and adaptive methods and `L-BFGS-B` skip those two, because the others don't need a gradient. Each function runs in 2, 5, 10 and 20 dimensions, except Branin2D, which is only defined in 2. Once moved, ShiftedSphere and ShiftedRastrigin are copies of Sphere and Rastrigin, so they only run with `--original-functions` or when you name them.
 
 ## Files
 
