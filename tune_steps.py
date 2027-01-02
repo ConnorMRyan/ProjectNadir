@@ -12,7 +12,7 @@ from run_benchmark import run_benchmark
 TUNING_SEED = 12345
 STEP_PARAMS = {"GD": "learning_rate", "Adam": "learning_rate", "CMA-ES": "initial_sigma", "Adaptive": "step_size",
                "SmarterAdaptive": "step_size", "EvenSmarterAdaptive": "step_size"}
-FRACTIONS = [0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3]
+FRACTIONS = [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3]
 
 
 def tune(name, num_starts, num_workers=-1):

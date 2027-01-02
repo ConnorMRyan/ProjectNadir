@@ -27,7 +27,7 @@ base_optimizer_params = {
             "jump_threshold": 1e-3, "jump_frequency": 50,
             "anneal_threshold": 0.01, "anneal_factor": 0.95, "momentum_coeff": 0.9
         },
-        "range_params": {"step_size": 0.001, "jump_scale": 0.1}
+        "range_params": {"step_size": 0.01, "jump_scale": 0.1}
     },
     "SmarterAdaptive": {
         "class": SmarterAdaptiveOptimizer,
@@ -36,7 +36,7 @@ base_optimizer_params = {
             "anneal_threshold": 0.01, "anneal_factor": 0.95, "momentum_coeff": 0.9,
             "max_directions": 20, "min_directions": 5, "grad_norm_threshold": 5.0
         },
-        "range_params": {"step_size": 0.001, "jump_scale": 0.1}
+        "range_params": {"step_size": 0.003, "jump_scale": 0.1}
     },
     "EvenSmarterAdaptive": {
         "class": EvenSmarterAdaptiveOptimizer,
@@ -46,12 +46,12 @@ base_optimizer_params = {
             "max_directions": 20, "min_directions": 5, "grad_norm_threshold": 5.0,
             "escape_probes": 5, "hessian_eps": 1e-4
         },
-        "range_params": {"step_size": 0.001, "jump_scale": 0.15}
+        "range_params": {"step_size": 0.003, "jump_scale": 0.15}
     },
     "GD": {
         "class": StandardGradientDescent,
         "params": {"anneal_threshold": 1e-3, "anneal_factor": 0.95, "momentum_coeff": 0.9},
-        "range_params": {"learning_rate": 0.001}
+        "range_params": {"learning_rate": 0.0003}
     },
     "Adam": {
         "class": AdamOptimizer,
