@@ -13,8 +13,6 @@ import numpy as np
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap
 
-from benchmark_config import function_properties
-
 SOLVED_ERROR = 0.01  # A trial counts as solved this close to the true minimum.
 ERROR_FLOOR = 1e-8   # Errors below this are tied: the difference is rounding.
 
@@ -32,9 +30,7 @@ def load_results(path):
 
 
 def ranked_trials(df):
-    """Keep the noise-free problems that every optimizer in the file ran, so all are judged on the same set."""
-    noisy = [name for name, props in function_properties.items() if props.get("noisy")]
-    df = df[~df["function"].isin(noisy)]
+    """Keep the problems that every optimizer in the file ran, so all are judged on the same set."""
     runs = df.groupby("function_name")["optimizer"].nunique()
     return df[df["function_name"].isin(runs.index[runs == df["optimizer"].nunique()])]
 
@@ -66,8 +62,7 @@ def rank_optimizers(df, resamples=1000):
         "rank_low": pd.Series(np.floor(low), places.columns).astype(int),
         "rank_high": pd.Series(np.ceil(high), places.columns).astype(int),
         "solved_pct": 100 * groups["solved"].mean(),
-        "func_evals": groups["func_evals"].median(),
-        "grad_evals": groups["grad_evals"].median(),
+        "evals_to_solve": groups["evals_to_solve"].median(),
         "median_runtime_s": groups["runtime_s"].median(),
         "failed_trials": groups["status"].agg(lambda s: (s != "PASS").sum()),
     }).sort_values("average_place")
@@ -131,14 +126,14 @@ def report(results_path):
     df = load_results(results_path)
     table = rank_optimizers(df)
     if table.empty:
-        print("Nothing to rank: no noise-free function was run by every optimizer.")
+        print("Nothing to rank: no function was run by every optimizer.")
         return table
 
     kept = ranked_trials(df)
     subtitle = (f"{kept['function_name'].nunique()} problems from {kept['function'].nunique()} functions, "
                 f"{kept['trial'].nunique()} trials each")
     shown = table.assign(likely_rank=table["rank_low"].astype(str) + "-" + table["rank_high"].astype(str))
-    shown = shown[["rank", "likely_rank", "average_place", "solved_pct", "func_evals", "grad_evals",
+    shown = shown[["rank", "likely_rank", "average_place", "solved_pct", "evals_to_solve",
                    "median_runtime_s", "failed_trials"]]
     print(subtitle)
     print(shown.round({"average_place": 1, "solved_pct": 0, "median_runtime_s": 3}).to_string())

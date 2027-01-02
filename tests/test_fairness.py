@@ -11,7 +11,7 @@ from ranking import rank_optimizers, load_results
 from test_benchmark import run_script
 
 CONFIGS = get_benchmark_configs()
-MOVABLE = [k for k, c in CONFIGS.items() if c["movable"] and not k.startswith("QuarticNoise")]
+MOVABLE = [k for k, c in CONFIGS.items() if c["movable"] and not c["score_func"]]
 
 
 def moved(key, seed=0):
@@ -42,11 +42,15 @@ def test_functions_that_hold_only_in_their_domain_stay_put():
     assert {k.rsplit("_", 1)[0] for k, c in CONFIGS.items() if not c["movable"]} == {"Schwefel", "Michalewicz"}
 
 
+def stub_row(cfg):
+    return {"function_name": cfg["func_name_dim"], "optimizer": cfg["opt_name"], "trial": cfg["trial_num"]}
+
+
 def collect_trials(monkeypatch, tmp_path, **kwargs):
     """The trials run_benchmark would run."""
     trials = []
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(run_benchmark, "run_single_trial", lambda cfg: trials.append(cfg))
+    monkeypatch.setattr(run_benchmark, "run_single_trial", lambda cfg: trials.append(cfg) or stub_row(cfg))
     monkeypatch.setattr(run_benchmark, "report", lambda path: None)
     run_benchmark.run_benchmark(num_workers=1, **kwargs)
     return trials
@@ -86,7 +90,7 @@ def test_same_seed_repeats_ngopt():
     assert_repeats("Rastrigin_5D", "NGOpt", budget=1000)
 
 
-def assert_repeats(key, opt_name, **params):
+def assert_repeats(key, opt_name, budget=None):
     cfg = CONFIGS[key]
     opt = cfg["optimizers"][opt_name]
     runs = []
@@ -95,8 +99,8 @@ def assert_repeats(key, opt_name, **params):
         runs.append(run_benchmark.run_single_trial({
             "func_name_dim": key, "dim": cfg["dim"], "opt_name": opt_name, "trial_num": 1,
             "obj_func": opt["func"], "grad_func": cfg["grad"], "true_min_val": cfg["true_min_val"],
-            "start_range": cfg["start_range"], "opt_class": opt["class"], "opt_params": {**opt["params"], **params},
-            "iterations": opt["iterations"], "seed": 7}))
+            "start_range": cfg["start_range"], "opt_class": opt["class"], "opt_params": opt["params"],
+            "budget": budget or opt["budget"], "seed": 7}))
     assert runs[0]["status"] == "PASS", runs[0]["error"]
     assert runs[0]["final_val"] == runs[1]["final_val"]
     assert runs[0]["func_evals"] == runs[1]["func_evals"] > 0
@@ -109,21 +113,18 @@ def test_step_sizes_scale_with_the_start_range():
 
 def results_file(tmp_path, rows):
     columns = ["function_name", "optimizer", "trial", "error", "status"]
-    df = pd.DataFrame(rows, columns=columns).assign(dim=2, func_evals=10, grad_evals=0, runtime_s=0.1)
+    df = pd.DataFrame(rows, columns=columns).assign(dim=2, evals_to_solve=10, runtime_s=0.1)
     path = tmp_path / "results.csv"
     df.to_csv(path, index=False)
     return path
 
 
-def test_ranking_uses_shared_noise_free_problems_and_puts_failures_last(tmp_path):
+def test_ranking_uses_shared_problems_and_puts_failures_last(tmp_path):
     table = rank_optimizers(load_results(results_file(tmp_path, [
         ("Sphere_2D", "good", 1, 1e-12, "PASS"),
         ("Sphere_2D", "fine", 1, 0.5, "PASS"),
         ("Sphere_2D", "broken", 1, "Overflow", "FAIL"),
         ("Step_2D", "broken", 1, 0.0, "PASS"),  # The others did not run it
-        ("QuarticNoise_2D", "good", 1, 0.9, "PASS"),
-        ("QuarticNoise_2D", "fine", 1, 0.1, "PASS"),
-        ("QuarticNoise_2D", "broken", 1, 0.0, "PASS"),
     ])))
     assert list(table.index) == ["good", "fine", "broken"]
     assert list(table["rank"]) == [1, 2, 3]
@@ -161,7 +162,72 @@ def test_tuning_ranks_step_sizes(tmp_path, monkeypatch):
 def collect_trials_for_tuning(monkeypatch, tmp_path, tune_steps):
     trials = []
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(run_benchmark, "run_single_trial", lambda cfg: trials.append(cfg))
+    monkeypatch.setattr(run_benchmark, "run_single_trial", lambda cfg: trials.append(cfg) or stub_row(cfg))
     monkeypatch.setattr(run_benchmark, "report", lambda path: None)
     tune_steps.tune("Adam", num_starts=1, num_workers=1)
     return {t["opt_name"]: t["opt_params"]["learning_rate"] for t in trials if t["func_name_dim"] == "Sphere_2D"}
+
+
+def run_one(key, opt_name, **overrides):
+    cfg = CONFIGS[key]
+    opt = cfg["optimizers"][opt_name]
+    return run_benchmark.run_single_trial({
+        "func_name_dim": key, "dim": cfg["dim"], "opt_name": opt_name, "trial_num": 1, "obj_func": opt["func"],
+        "grad_func": cfg["grad"], "score_func": cfg["score_func"], "true_min_val": cfg["true_min_val"],
+        "start_range": cfg["start_range"], "opt_class": opt["class"], "opt_params": opt["params"],
+        "budget": opt["budget"], "seed": 3, **overrides})
+
+
+@pytest.mark.parametrize("opt_name", list(base_optimizer_params))
+def test_every_optimizer_uses_the_same_budget(opt_name):
+    row = run_one("Rastrigin_2D", opt_name, budget=300)
+    assert row["status"] == "PASS", row["error"]
+    assert row["func_evals"] + row["grad_evals"] == 300
+
+
+class Wanderer:
+    """Visits the minimum, then leaves. Each run uses three evaluations."""
+    def __init__(self, obj_func, grad_func):
+        self.func = obj_func
+
+    def optimize(self, start_pos, iterations):
+        for x in (5.0, 0.0, 9.0):
+            self.func(np.full(2, x))
+
+
+def test_the_best_point_counts_and_early_stoppers_restart():
+    row = run_one("Sphere_2D", "GD", opt_class=Wanderer, opt_params={}, budget=10)
+    assert row["error"] == 0
+    assert row["evals_to_solve"] == 2
+    assert row["func_evals"] == 10
+    assert row["restarts"] == 3
+
+
+def test_noise_is_left_out_of_the_score():
+    row = run_one("QuarticNoise_2D", "GD")
+    assert row["status"] == "PASS"
+    assert row["error"] < 0.01  # The noise alone averages 0.5
+
+
+@pytest.mark.parametrize("opt_name, runs", [
+    ("Powell", True), ("Nelder-Mead", True), ("COBYLA", True), ("CMA-ES", True), ("PSO", True),
+    ("L-BFGS-B", False), ("GD", False), ("Adam", False), ("LineSearchGD", False), ("Adaptive", False)])
+def test_only_optimizers_that_need_a_gradient_skip_step(monkeypatch, tmp_path, opt_name, runs):
+    trials = collect_trials(monkeypatch, tmp_path, functions_to_run=["Step"], optimizers_to_run=[opt_name])
+    assert bool(trials) == runs
+
+
+def test_a_stopped_run_keeps_finished_trials(monkeypatch, tmp_path):
+    done = []
+
+    def stop_after_two(cfg):
+        if len(done) == 2:
+            raise KeyboardInterrupt
+        done.append(cfg)
+        return stub_row(cfg)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(run_benchmark, "run_single_trial", stop_after_two)
+    with pytest.raises(KeyboardInterrupt):
+        run_benchmark.run_benchmark(num_workers=1, num_starts=1, output_filename="partial.csv")
+    assert len(pd.read_csv(tmp_path / "benchmark_results" / "partial.csv")) == 2

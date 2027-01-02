@@ -41,7 +41,7 @@ def test_optimizer_improves_on_sphere(opt_name):
         "start_range": SPHERE["start_range"],
         "opt_class": optimizer["class"],
         "opt_params": optimizer["params"],
-        "iterations": optimizer["iterations"],
+        "budget": optimizer["budget"],
     })
     assert result["status"] == "PASS", result["error"]
     assert result["final_val"] < start_value
@@ -61,7 +61,7 @@ def run_trial(config, opt_name, **overrides):
         "start_range": config["start_range"],
         "opt_class": optimizer["class"],
         "opt_params": optimizer["params"],
-        "iterations": optimizer["iterations"],
+        "budget": optimizer["budget"],
         **overrides,
     })
 
@@ -104,24 +104,27 @@ def run_script(name, *args, cwd):
 
 
 def test_command_line_saves_results_that_failcheck_reads(tmp_path):
-    run_script("run_benchmark.py", "--optimizer", "GD", "Powell", "--num-starts", "2",
+    run_script("run_benchmark.py", "--optimizer", "GD", "Powell", "--num-starts", "2", "--dim", "2",
                "--num-workers", "1", "--output", "benchmark_results_test.csv", cwd=tmp_path)
     results = pd.read_csv(tmp_path / "benchmark_results" / "benchmark_results_test.csv")
     assert set(results["optimizer"]) == {"GD", "Powell"}
     assert set(results["trial"]) == {1, 2}
 
+    # The newest file counts, whatever name --output gave it.
+    (tmp_path / "benchmark_results" / "benchmark_results_test.csv").rename(tmp_path / "benchmark_results" / "mine.csv")
     output = run_script("Failcheck.py", cwd=tmp_path)
+    assert "mine.csv" in output
     assert f"Total failures: {(results['status'] == 'FAIL').sum()}" in output
 
 
 @pytest.mark.parametrize("command", [["run_benchmark.py"], ["Main.py", "benchmark"]])
 def test_function_filter(command, tmp_path):
-    run_script(*command, "--function", "Sphere", "Branin2D", "--optimizer", "GD",
+    run_script(*command, "--function", "Sphere", "Branin2D", "--optimizer", "GD", "--dim", "2", "5",
                "--num-workers", "1", "--output", "filtered.csv", cwd=tmp_path)
     results = pd.read_csv(tmp_path / "benchmark_results" / "filtered.csv")
     # ShiftedSphere and HybridSphereRastrigin must not match "Sphere".
     assert set(results["function_name"]) == {
-        "Sphere_2D", "Sphere_5D", "Sphere_10D", "Sphere_20D", "Branin2D_2D"}
+        "Sphere_2D", "Sphere_5D", "Branin2D_2D"}
 
 
 def test_unknown_function_is_rejected(tmp_path):
@@ -130,3 +133,11 @@ def test_unknown_function_is_rejected(tmp_path):
         cwd=tmp_path, capture_output=True, text=True, timeout=300)
     assert result.returncode == 2
     assert "Spheer" in result.stderr
+
+
+@pytest.mark.parametrize("args", [["--optimizer", "Powel"], ["--dim", "3"]])
+def test_unknown_choices_are_rejected(args, tmp_path):
+    result = subprocess.run([sys.executable, str(REPO_ROOT / "run_benchmark.py"), *args],
+                            cwd=tmp_path, capture_output=True, text=True, timeout=300)
+    assert result.returncode == 2
+    assert args[1] in result.stderr

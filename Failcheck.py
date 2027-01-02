@@ -1,9 +1,10 @@
 import pandas as pd
 import os
 import glob
+import sys
 
-# --- Step 1: Find the most recent CSV file ---
-result_files = [path for path in glob.glob("benchmark_results/benchmark_results_*.csv")
+# --- Step 1: Find the CSV file: the one named, or the most recent ---
+result_files = sys.argv[1:] or [path for path in glob.glob("benchmark_results/*.csv")
                 if not path.endswith("_ranking.csv")]
 if not result_files:
     raise FileNotFoundError("No benchmark result files found in 'benchmark_results/'.")

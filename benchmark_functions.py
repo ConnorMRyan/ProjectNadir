@@ -163,10 +163,12 @@ def step_nd(x):
     return np.sum(np.floor(x + 0.5)**2)
 # No gradient for Step function, so grad=None
 
+def quartic_nd(x):
+    i = np.arange(1, len(x) + 1)
+    return np.sum(i * x**4)
+
 def quartic_with_noise_nd(x):
-    d = len(x)
-    i = np.arange(1, d + 1)
-    return np.sum(i * x**4) + np.random.uniform(0, 1)
+    return quartic_nd(x) + np.random.uniform(0, 1)
 
 def grad_quartic_with_noise_nd(x):
     # Gradient is calculated for the deterministic part only

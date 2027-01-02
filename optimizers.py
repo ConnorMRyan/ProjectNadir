@@ -6,6 +6,12 @@ import scipy.optimize
 
 # === Base Class ===
 class BaseOptimizer:
+    needs_gradient = False
+
+    @classmethod
+    def can_run_without_gradient(cls, params):
+        return not cls.needs_gradient
+
     def __init__(self, obj_func, grad_func=None, **kwargs):
         self.obj_func = obj_func
         self.grad_func = grad_func
@@ -18,6 +24,12 @@ class BaseOptimizer:
 
 # === Scipy Wrapper ===
 class ScipyOptimizerWrapper(BaseOptimizer):
+    DERIVATIVE_FREE = ("Powell", "COBYLA", "Nelder-Mead")
+
+    @classmethod
+    def can_run_without_gradient(cls, params):
+        return params["method"] in cls.DERIVATIVE_FREE
+
     def __init__(self, obj_func, grad_func=None, method="Powell", bounds=None, **kwargs):
         super().__init__(obj_func, grad_func)
         self.method = method
@@ -31,7 +43,7 @@ class ScipyOptimizerWrapper(BaseOptimizer):
             "bounds": self.bounds,
             "options": {"maxiter": iterations} if iterations else {}
         }
-        if self.grad_func and self.method not in ["Powell", "COBYLA", "Nelder-Mead"]:
+        if self.grad_func and self.method not in self.DERIVATIVE_FREE:
             minimize_kwargs["jac"] = self.grad_func
 
         result = scipy.optimize.minimize(**minimize_kwargs)
@@ -59,6 +71,7 @@ class CMAESOptimizer(BaseOptimizer):
 
     def optimize(self, start_mean, iterations):
         mean = np.array(start_mean, dtype=float)
+        smallest_step = 1e-12 * self.sigma  # The usual "TolX" stopping rule
         C, ps, pc = np.eye(self.dim), np.zeros(self.dim), np.zeros(self.dim)
         history, f_values = [mean.copy()], []
 
@@ -66,6 +79,8 @@ class CMAESOptimizer(BaseOptimizer):
             D, B = np.linalg.eigh(C)
             D = np.maximum(D, 1e-10)
             D_sqrt = np.sqrt(D)
+            if self.sigma * D_sqrt.max() < smallest_step:
+                break  # Converged: further samples would all land on the same point
             y = (B @ np.diag(D_sqrt) @ np.random.randn(self.dim, self.lambda_)).T
             population = mean + self.sigma * y
             fitness = []
@@ -85,7 +100,7 @@ class CMAESOptimizer(BaseOptimizer):
 
             C_inv_sqrt = B @ np.diag(1 / D_sqrt) @ B.T
             ps = (1 - self.c_sigma) * ps + np.sqrt(self.c_sigma * (2 - self.c_sigma) * self.mu_eff) * C_inv_sqrt @ y_w
-            h_sigma = np.linalg.norm(ps) / np.sqrt(1 - (1 - self.c_sigma)**(2 * gen)) / self.dim < 1.4 + 2 / (self.dim + 1)
+            h_sigma = np.linalg.norm(ps) / np.sqrt(1 - (1 - self.c_sigma)**(2 * gen)) / np.sqrt(self.dim) < 1.4 + 2 / (self.dim + 1)
             pc = (1 - self.c_c) * pc + h_sigma * np.sqrt(self.c_c * (2 - self.c_c) * self.mu_eff) * y_w
 
             C = (1 - self.c_1 - self.c_mu) * C + \
@@ -149,7 +164,7 @@ def _lockstep_thread(base):
 
 
 class NevergradOptimizer(BaseOptimizer):
-    def __init__(self, obj_func, dim, budget, lower=None, upper=None, optimizer_name="NGOpt", **kwargs):
+    def __init__(self, obj_func, dim, budget=None, lower=None, upper=None, optimizer_name="NGOpt", **kwargs):
         super().__init__(obj_func)
         self.dim = dim
         self.budget = budget
@@ -160,12 +175,13 @@ class NevergradOptimizer(BaseOptimizer):
     def optimize(self, start_pos, iterations=None):
         import nevergrad as ng
         make_nevergrad_repeatable()
+        budget = self.budget or iterations
 
         if self.optimizer_name not in ng.optimizers.registry:
             raise ValueError(f"Optimizer '{self.optimizer_name}' not found in Nevergrad registry.")
 
         param = ng.p.Array(shape=(self.dim,), lower=self.lower, upper=self.upper)
-        optimizer = ng.optimizers.registry[self.optimizer_name](parametrization=param, budget=self.budget)
+        optimizer = ng.optimizers.registry[self.optimizer_name](parametrization=param, budget=budget)
 
         if start_pos is not None:
             try:
@@ -174,7 +190,7 @@ class NevergradOptimizer(BaseOptimizer):
                 pass
 
         history, f_values = [], []
-        for _ in range(self.budget):
+        for _ in range(budget):
             x = optimizer.ask()
             try:
                 val = self.obj_func(x.value)
@@ -192,6 +208,8 @@ class NevergradOptimizer(BaseOptimizer):
 # === Gradient Descent Variants ===
 
 class StandardGradientDescent(BaseOptimizer):
+    needs_gradient = True
+
     def __init__(self, obj_func, grad_func, learning_rate=0.01, anneal_threshold=1e-4, anneal_factor=0.5, momentum_coeff=0.9, **kwargs):
         super().__init__(obj_func, grad_func, learning_rate=learning_rate, momentum_coeff=momentum_coeff)
         self.anneal_threshold = anneal_threshold
@@ -219,6 +237,8 @@ class StandardGradientDescent(BaseOptimizer):
 
 
 class AdamOptimizer(BaseOptimizer):
+    needs_gradient = True
+
     def __init__(self, obj_func, grad_func, learning_rate=0.001, beta1=0.9, beta2=0.999, epsilon=1e-8, **kwargs):
         super().__init__(obj_func, grad_func, learning_rate=learning_rate)
         self.beta1, self.beta2, self.epsilon = beta1, beta2, epsilon
@@ -242,6 +262,8 @@ class AdamOptimizer(BaseOptimizer):
 
 
 class LineSearchGDOptimizer(BaseOptimizer):
+    needs_gradient = True
+
     def __init__(self, obj_func, grad_func, initial_step_size=1.0, momentum_coeff=0.9, shrink=0.5, c=0.1, **kwargs):
         super().__init__(obj_func, grad_func, momentum_coeff=momentum_coeff)
         self.initial_step_size = initial_step_size
@@ -300,6 +322,8 @@ def generate_smarter_directions(dim, n, grad, momentum=None, exploration_ratio=0
 # === Adaptive Directional Optimizers ===
 
 class AdaptiveOptimizer(BaseOptimizer):
+    needs_gradient = True
+
     def __init__(self, obj_func, grad_func, step_size=0.1, jump_threshold=1e-3, jump_frequency=5, jump_scale=0.1,
                  anneal_threshold=1e-4, anneal_factor=0.5, momentum_coeff=0.9, **kwargs):
         super().__init__(obj_func, grad_func, learning_rate=step_size, momentum_coeff=momentum_coeff)
