@@ -35,11 +35,13 @@ On Windows, activate the environment with `.venv\Scripts\activate` instead of th
 
 ## Running the benchmark
 
-Run every optimizer on every function, once each, using all CPU cores. This takes about 15 minutes on four cores:
+Run every optimizer on every function, once each, then rank them and draw the charts:
 
 ```bash
 python run_benchmark.py
 ```
+
+It uses all CPU cores and takes about @@MIN@@ minutes on four. Most of that is BOBYQA and NGOpt. For a ranking you can rely on, use `--num-starts 3` or more.
 
 Run only some optimizers, with three random starts for each function:
 
@@ -60,17 +62,39 @@ python run_benchmark.py --function Rastrigin Ackley
 | `--optimizer NAME [NAME ...]` | all | Run only these optimizers. Names are listed below and are case-sensitive. |
 | `--function NAME [NAME ...]` | all | Run only on these functions, in every dimension. Names are listed below and are case-sensitive. |
 | `--num-starts N` | 1 | Number of independent trials, each from a random start position. |
+| `--seed N` | 0 | Picks the start positions and where the minimums go. The same seed gives the same results again. |
+| `--original-functions` | off | Leave every minimum where the textbook puts it, instead of moving it. |
 | `--num-workers N` | -1 | Number of CPU cores to use. -1 uses all of them. |
 | `--output NAME` | `benchmark_results_<timestamp>.csv` | File name for the results, inside `benchmark_results/`. |
 
 There is no option to filter by dimension. To do that, edit `DEFAULT_DIMENSIONS` in `benchmark_config.py`.
 
+### What keeps it fair
+
+- **Moved minimums.** Many textbook functions have their minimum in the middle of the range and line up with the axes, which helps some optimizers by accident. Each trial moves the minimum to a random place and rotates the function around it. Schwefel and Michalewicz stay as they are, because their minimums only hold inside their own range.
+- **Same problem for everyone.** In each trial, every optimizer gets the same function and the same start position.
+- **Step sizes that fit the function.** The optimizers written in this project take steps sized to the width of the start range, which runs from 2.56 to 1200. `python tune_steps.py Adam` shows how a size was chosen: it ranks several against each other, on different problems from the ones in the benchmark. SciPy and Nevergrad methods keep their default settings.
+
+Budgets are not equal. Each optimizer gets a set number of iterations, and some evaluate the function far more often than others. The ranking shows the number of evaluations next to each result.
+
 ### Output
 
-Each run writes one CSV file to `benchmark_results/`, with one row per trial:
+Each run writes its files to `benchmark_results/`. Next to the results file, `<name>.csv`, it saves:
+
+- `<name>_ranking.csv` and `<name>_ranking.png`, the ranking.
+- `<name>_solved_<dim>d.png`, a grid for each dimension of how many trials each optimizer solved on each function.
+
+Optimizers are ranked by their average place over all problems, where a problem is one function in one dimension. Only problems that every optimizer ran count, and QuarticNoise is left out because its noise hides small errors. The likely rank is the range an optimizer falls in when the set of functions is redrawn at random, so optimizers whose ranges overlap are not clearly different. To rank an older file again:
+
+```bash
+python ranking.py benchmark_results/<name>.csv
+```
+
+The results file has one row per trial:
 
 - `function_name` (such as `Sphere_2D`), `dim`, `optimizer`, `trial` and `iterations` identify the trial.
 - `final_val` is the value the optimizer reached, `true_min_val` is the target, and `error` is the difference.
+- `func_evals` and `grad_evals` count how often the optimizer called the function and its gradient.
 - `runtime_s` is the time the optimizer took.
 - `status` is `PASS` if the trial finished and `FAIL` if it crashed. For a failed trial, `error` holds the message. `PASS` does not mean that the optimizer found the minimum.
 
@@ -94,9 +118,11 @@ python Failcheck.py
 | Nevergrad | `Nevergrad`, `PSO`, `DE`, `TwoPointsDE`, `BOBYQA`, `NGOpt` |
 | CMA-ES (own implementation) | `CMA-ES` |
 
+`Nevergrad` is the same algorithm as `TwoPointsDE`, so it only runs when you name it.
+
 **Functions:** Sphere, Rastrigin, Rosenbrock, Ackley, Griewank, Schwefel, Michalewicz, DropWave, LunacekBiRastrigin, ShiftedSphere, ShiftedRastrigin, HybridSphereRastrigin, Ellipsoid, Discus, Zakharov, StyblinskiTang, Step, QuarticNoise and Branin2D.
 
-All of them have gradients except LunacekBiRastrigin and Step, which are skipped for optimizers that need one. Each function runs in 2, 5, 10 and 20 dimensions, except Branin2D, which is only defined in 2.
+All of them have gradients except LunacekBiRastrigin and Step, which are skipped for optimizers that need one. Each function runs in 2, 5, 10 and 20 dimensions, except Branin2D, which is only defined in 2. Once moved, ShiftedSphere and ShiftedRastrigin are copies of Sphere and Rastrigin, so they only run with `--original-functions` or when you name them.
 
 ## Files
 
@@ -104,6 +130,8 @@ All of them have gradients except LunacekBiRastrigin and Step, which are skipped
 ProjectNadir/
 ├── run_benchmark.py         # Runs the benchmark from the command line
 ├── Main.py                  # The same, as `Main.py benchmark`
+├── ranking.py               # Ranking and charts for a results file
+├── tune_steps.py            # Compares step sizes for one optimizer
 ├── benchmark_config.py      # Optimizer settings, functions and dimensions
 ├── benchmark_functions.py   # Objective functions and their gradients
 ├── optimizers.py            # Optimizer implementations
@@ -118,7 +146,7 @@ ProjectNadir/
 
 ## Adding an optimizer or a function
 
-To add an optimizer, subclass `BaseOptimizer` in `optimizers.py`, then add it to `base_optimizer_params` in `benchmark_config.py`.
+To add an optimizer, subclass `BaseOptimizer` in `optimizers.py`, then add it to `base_optimizer_params` in `benchmark_config.py`. Put step sizes and other distances in `range_params`, as a fraction of the start range's width.
 
 To add a function, write it and its gradient in `benchmark_functions.py`, then add both to `function_properties` in `benchmark_config.py`. Set `"grad"` to `None` if it has no gradient. The comment above `function_properties` explains how to give the known minimum. The tests pick up new entries in both dictionaries automatically and compare each gradient with a numerical one.
 

@@ -109,7 +109,12 @@ class NevergradOptimizer(BaseOptimizer):
         self.upper = upper
 
     def optimize(self, start_pos, iterations=None):
+        import cma
         import nevergrad as ng
+
+        # Inside NGOpt, cma reseeds NumPy from the clock, so a seeded trial would differ
+        # on every run. With no seed of its own it carries on from NumPy's current state.
+        cma.CMAOptions.defaults()["seed"] = np.nan
 
         if self.optimizer_name not in ng.optimizers.registry:
             raise ValueError(f"Optimizer '{self.optimizer_name}' not found in Nevergrad registry.")

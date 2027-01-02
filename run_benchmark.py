@@ -1,6 +1,7 @@
 # run_benchmark.py
 import time
 import os
+import zlib
 import argparse
 import numpy as np
 import pandas as pd
@@ -9,8 +10,10 @@ from tqdm import tqdm
 import logging
 import warnings
 from nevergrad.common import errors as ng_errors
-from benchmark_config import function_properties, get_benchmark_configs
+from benchmark_config import base_optimizer_params, function_properties, get_benchmark_configs, prepare_objective
+from benchmark_functions import move_function
 from optimizers import NevergradOptimizer
+from ranking import report
 from reporting import ConsoleLogger
 from safe_wrappers import safe_scalar_func
 
@@ -32,8 +35,23 @@ def set_trial_warning_filters(opt_class):
         warnings.filterwarnings('ignore')
         warnings.filterwarnings('error', category=ng_errors.BadLossWarning)
 
+def trial_seed(seed, func_name_dim, trial_num):
+    """Seed for one trial. The optimizer is left out, so every optimizer gets the same problem."""
+    return zlib.crc32(f"{seed}/{func_name_dim}/{trial_num}".encode())
+
+def count_calls(func):
+    """Wrap a function so that .calls holds how often it was called."""
+    def counted(x):
+        counted.calls += 1
+        return func(x)
+    counted.calls = 0
+    return counted
+
 def run_single_trial(config):
-    """Runs a single optimization trial, with overflow safety tracking and error logging."""
+    """Runs a single optimization trial, with overflow safety tracking and error logging.
+
+    With a "seed", the start position and the optimizer's own random choices are repeatable.
+    """
     func_name_dim = config['func_name_dim']
     dim = config['dim']
     opt_name = config['opt_name']
@@ -46,6 +64,8 @@ def run_single_trial(config):
     opt_params = config['opt_params']
     iterations = config['iterations']
 
+    if config.get('seed') is not None:
+        np.random.seed(config['seed'])
     start_pos = np.random.uniform(start_range[0], start_range[1], size=dim)
     final_pos = None  # Safe initialization
 
@@ -53,7 +73,9 @@ def run_single_trial(config):
         with warnings.catch_warnings():
             set_trial_warning_filters(opt_class)
 
-            opt = opt_class(obj_func=obj_func, grad_func=grad_func, **opt_params)
+            counted_func = count_calls(obj_func)
+            counted_grad = count_calls(grad_func) if grad_func is not None else None
+            opt = opt_class(obj_func=counted_func, grad_func=counted_grad, **opt_params)
             start_time = time.time()
             history, _ = opt.optimize(start_pos, iterations)
             runtime = time.time() - start_time
@@ -86,6 +108,8 @@ def run_single_trial(config):
                 "error": error,
                 "runtime_s": runtime,
                 "iterations": iterations,
+                "func_evals": counted_func.calls,
+                "grad_evals": counted_grad.calls if counted_grad else 0,
                 "status": "PASS"
             }
 
@@ -104,7 +128,8 @@ def run_single_trial(config):
             "status": "FAIL"
         }
 
-def run_benchmark(optimizers_to_run=None, num_starts=10, num_workers=-1, output_filename=None, functions_to_run=None):
+def run_benchmark(optimizers_to_run=None, num_starts=10, num_workers=-1, output_filename=None, functions_to_run=None,
+                  seed=0, move_functions=True):
     """Orchestrates the full benchmark run based on provided arguments."""
     logger = ConsoleLogger()
     logger.header("Benchmark Initializing")
@@ -123,27 +148,44 @@ def run_benchmark(optimizers_to_run=None, num_starts=10, num_workers=-1, output_
         # Keys are the function name plus its dimension, such as "Sphere_2D".
         if functions_to_run and func_name_dim.rsplit('_', 1)[0] not in functions_to_run:
             continue
+        props = function_properties[func_name_dim.rsplit('_', 1)[0]]
+        moved = move_functions and config['movable']
+        if moved and "same_when_moved" in props and not functions_to_run:
+            continue
 
         all_optimizers = config['optimizers']
-        active_optimizers = {k: v for k, v in all_optimizers.items() if not optimizers_to_run or k in optimizers_to_run}
+        active_optimizers = {k: v for k, v in all_optimizers.items()
+                             if (k in optimizers_to_run if optimizers_to_run
+                                 else "same_as" not in base_optimizer_params[k])}
+
+        # One version of the function for each trial, shared by every optimizer.
+        versions = {}
+        for i in range(1, num_starts + 1):
+            versions[i] = config['func'], config['grad']
+            if moved:
+                rng = np.random.default_rng(trial_seed(seed, func_name_dim, i))
+                versions[i] = move_function(config['func'], config['grad'], config['true_min_pos'],
+                                            config['start_range'], rng)[:2]
 
         for opt_name, opt_data in active_optimizers.items():
             if 'grad_func' in opt_data['class'].__init__.__code__.co_varnames and config['grad'] is None:
                 continue
 
             for i in range(1, num_starts + 1):
+                func, grad = versions[i]
                 trial_configs.append({
                     "func_name_dim": func_name_dim,
                     "dim": config['dim'],
                     "opt_name": opt_name,
                     "trial_num": i,
-                    "obj_func": opt_data.get("func", config["func"]),
-                    "grad_func": config['grad'],
+                    "obj_func": prepare_objective(func, opt_data['class'], f"{func_name_dim}_{opt_name}"),
+                    "grad_func": grad,
                     "true_min_val": config['true_min_val'],
                     "start_range": config['start_range'],
                     "opt_class": opt_data['class'],
                     "opt_params": opt_data['params'],
-                    "iterations": opt_data.get('iterations')
+                    "iterations": opt_data.get('iterations'),
+                    "seed": trial_seed(seed, func_name_dim, i)
                 })
 
     logger.end_timer(start_time)
@@ -177,15 +219,23 @@ def run_benchmark(optimizers_to_run=None, num_starts=10, num_workers=-1, output_
 
     logger.end_timer(start_time)
     logger.success(f"Results successfully saved to {results_path}")
+
+    logger.header("Ranking")
+    report(results_path)
     logger.header("Benchmark Complete")
 
 
 def add_benchmark_arguments(parser):
     """Adds the benchmark options, shared by this script and Main.py."""
-    parser.add_argument('--optimizer', nargs='+', help='Run only the specified optimizer(s).')
+    parser.add_argument('--optimizer', nargs='+', choices=list(base_optimizer_params), metavar='OPTIMIZER',
+                        help='Run only the specified optimizer(s).')
     parser.add_argument('--function', nargs='+', choices=list(function_properties), metavar='FUNCTION',
                         help='Run only on the specified benchmark function(s), in every dimension.')
     parser.add_argument('--num-starts', type=int, default=1, help='The number of independent trials.')
+    parser.add_argument('--seed', type=int, default=0,
+                        help='Picks the start positions and where the minimums go. The same seed repeats a run.')
+    parser.add_argument('--original-functions', action='store_true',
+                        help='Leave every minimum where it is in the textbook function instead of moving it.')
     parser.add_argument('--num-workers', type=int, default=-1, help='The number of CPU cores to use.')
     parser.add_argument('--output', type=str, default=None, help='Specify a custom name for the output CSV file.')
 
@@ -197,7 +247,9 @@ def run_from_arguments(args):
         functions_to_run=args.function,
         num_starts=args.num_starts,
         num_workers=args.num_workers,
-        output_filename=args.output
+        output_filename=args.output,
+        seed=args.seed,
+        move_functions=not args.original_functions
     )
 
 
