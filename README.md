@@ -8,9 +8,9 @@ ProjectNadir is a Python benchmark that runs 17 optimization algorithms on 19 cl
 
 ## Results
 
-![Grid of 17 optimizers by 18 functions in 10 dimensions. Powell solves the most at 69%, then NGOpt at 57% and L-BFGS-B at 37%.](docs/results-10d.png)
+![Grid of 17 optimizers by 18 functions in 10 dimensions. Powell solves the most at 69%, then NGOpt at 57% and PSO at 39%.](docs/results-10d.png)
 
-*How many of 10 random starts finished within 0.01 of the true minimum, in 10 dimensions. A dash means that the pair was skipped because the function has no gradient. Run on January 1, 2027.*
+*How many of 10 random starts finished within 0.01 of the true minimum, in 10 dimensions. A dash means that the pair was skipped because the function has no gradient. Run on January 1, 2027, with `PSO` and `Adaptive` rerun on January 2 after their code changed.*
 
 Powell's method came first in both sizes tested, solving 79% of its trials in 2 dimensions and 69% in 10. Some cautions when reading the chart:
 
