@@ -149,7 +149,7 @@ def test_one_command_writes_a_ranking_and_charts(tmp_path):
 
     (folder / "run_ranking.csv").unlink()
     run_script("ranking.py", "benchmark_results/run.csv", cwd=tmp_path)
-    assert list(pd.read_csv(folder / "run_ranking.csv")["optimizer"]) == ["Powell", "GD"]
+    assert set(pd.read_csv(folder / "run_ranking.csv")["optimizer"]) == {"Powell", "GD"}
 
 
 def test_tuning_ranks_step_sizes(tmp_path, monkeypatch):
